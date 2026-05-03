@@ -1,0 +1,132 @@
+----------------------------------as7.c--------------------------------------
+
+
+#include <stdio.h>
+#include <ctype.h>
+#include <string.h>
+
+#define MAX 100
+
+// Operator stack
+char stack[MAX];
+int top = -1;
+
+// TAC stack
+char tacStack[MAX][10];
+int tacTop = -1;
+
+// Function to define precedence
+int precedence(char op) {
+    if (op == '=') return 0;
+    if (op == '+' || op == '-') return 1;
+    if (op == '*' || op == '/') return 2;
+    return 0;
+}
+
+// Push to stack
+void push(char x) {
+    stack[++top] = x;
+}
+
+// Pop from stack
+char pop() {
+    return stack[top--];
+}
+
+// Infix to Postfix
+void infixToPostfix(char infix[], char postfix[]) {
+    int i, k = 0;
+    char ch;
+
+    for (i = 0; infix[i] != '\0'; i++) {
+        ch = infix[i];
+
+        if (isalnum(ch)) {
+            postfix[k++] = ch;
+        }
+        else if (ch == '(') {
+            push(ch);
+        }
+        else if (ch == ')') {
+            while (stack[top] != '(') {
+                postfix[k++] = pop();
+            }
+            pop(); // remove '('
+        }
+        else {
+            while (top != -1 && precedence(stack[top]) >= precedence(ch)) {
+                postfix[k++] = pop();
+            }
+            push(ch);
+        }
+    }
+
+    while (top != -1) {
+        postfix[k++] = pop();
+    }
+
+    postfix[k] = '\0';
+}
+
+// Generate TAC
+void generateTAC(char postfix[]) {
+    int i;
+    int tempCount = 1;
+
+    for (i = 0; postfix[i] != '\0'; i++) {
+        char ch = postfix[i];
+
+        if (isalnum(ch)) {
+            char temp[10];
+            sprintf(temp, "%c", ch);
+            strcpy(tacStack[++tacTop], temp);
+        }
+        else {
+            char op2[10], op1[10], result[10];
+
+            strcpy(op2, tacStack[tacTop--]);
+            strcpy(op1, tacStack[tacTop--]);
+
+            // Special handling for assignment
+            if (ch == '=') {
+                printf("%s = %s\n", op1, op2);
+                strcpy(tacStack[++tacTop], op1);
+            } else {
+                sprintf(result, "t%d", tempCount++);
+                printf("%s = %s %c %s\n", result, op1, ch, op2);
+                strcpy(tacStack[++tacTop], result);
+            }
+        }
+    }
+}
+
+int main() {
+    char infix[MAX], postfix[MAX];
+
+    printf("Enter infix expression: ");
+    scanf("%s", infix);
+
+    infixToPostfix(infix, postfix);
+
+    printf("\nPostfix Expression: %s\n", postfix);
+    printf("\nThree Address Code:\n");
+
+    generateTAC(postfix);
+
+    return 0;
+}
+
+
+
+
+
+bhumika@DESKTOP-PRT23S9:~/assembler$ gcc as7.c -o as7
+bhumika@DESKTOP-PRT23S9:~/assembler$ ./as7
+Enter infix expression: a=b*c+d
+
+Postfix Expression: abc*d+=
+
+Three Address Code:
+t1 = b * c
+t2 = t1 + d
+a = t2

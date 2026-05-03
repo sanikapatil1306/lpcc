@@ -1,0 +1,319 @@
+cat as2.txt
+//code
+bhumika@DESKTOP-PRT23S9:~/assembler$ cat as2.txt
+LOAD A
+STORE B
+MACRO ABC
+LOAD p
+SUB q
+MEND
+MACRO ADD1 ARG
+LOAD X
+STORE ARG
+MEND
+MACRO ADD5 A1, A2, A3
+STORE A2
+ADD1 5
+ADD1 10
+LOAD A1
+LOAD A3
+MEND
+ABC
+ADD5 D1, D2, D3
+END
+bhumika@DESKTOP-PRT23S9:~/assembler$
+----------------------------------------------------------------------------------------
+
+bhumika@DESKTOP-PRT23S9:~/assembler$ cat as2.c
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+
+#define MAX 300
+#define MAX_MACRO 20
+#define MAX_PARAM 10
+
+typedef struct {
+    char name[20];
+    int mdt_index;
+    int param_count;
+} MNT;
+
+MNT mnt[MAX_MACRO];
+char MDT[MAX][100];
+char IC[MAX][100];
+
+int mntc = 0, mdtc = 0, icc = 0;
+
+/* ---------------- Utility ---------------- */
+
+void clean(char *s) {
+    s[strcspn(s, "\r\n")] = 0;
+}
+
+void replace_all(char *line, const char *old, const char *new) {
+    char buffer[200];
+    char *pos;
+
+    while ((pos = strstr(line, old)) != NULL) {
+        buffer[0] = '\0';
+        strncat(buffer, line, pos - line);
+        strcat(buffer, new);
+        strcat(buffer, pos + strlen(old));
+        strcpy(line, buffer);
+    }
+}
+
+/* ------------ Expand Nested Macro in PASS1 ------------ */
+
+void expand_nested(int index, char actual[MAX_PARAM][20]) {
+
+    int i = mnt[index].mdt_index;
+
+    while (strcmp(MDT[i], "MEND") != 0) {
+
+        char line[100];
+        strcpy(line, MDT[i]);
+
+        for (int j = 0; j < mnt[index].param_count; j++) {
+            char pos[5];
+            sprintf(pos, "#%d", j + 1);
+            replace_all(line, pos, actual[j]);
+        }
+
+        strcpy(MDT[mdtc++], line);
+        i++;
+    }
+}
+
+/* ---------------- PASS 1 ---------------- */
+
+void pass1(FILE *fp) {
+
+    char line[100];
+
+    while (fgets(line, sizeof(line), fp)) {
+
+        clean(line);
+
+        if (strncmp(line, "MACRO", 5) == 0) {
+
+            char header[100];
+
+            if (strlen(line) > 6)
+                strcpy(header, line + 6);
+            else {
+                fgets(header, sizeof(header), fp);
+                clean(header);
+            }
+
+            clean(header);
+
+            char temp[100];
+            strcpy(temp, header);
+
+            char *token = strtok(temp, " ,");
+
+            strcpy(mnt[mntc].name, token);
+            mnt[mntc].mdt_index = mdtc;
+
+            char params[MAX_PARAM][20];
+            int param_count = 0;
+
+            while ((token = strtok(NULL, " ,")) != NULL)
+                strcpy(params[param_count++], token);
+
+            mnt[mntc].param_count = param_count;
+            mntc++;
+
+            /* Read macro body */
+            while (fgets(line, sizeof(line), fp)) {
+
+                clean(line);
+
+                if (strcmp(line, "MEND") == 0) {
+                    strcpy(MDT[mdtc++], "MEND");
+                    break;
+                }
+
+                char modified[100];
+                strcpy(modified, line);
+
+                /* Replace formal parameters */
+                for (int i = 0; i < param_count; i++) {
+                    char pos[5];
+                    sprintf(pos, "#%d", i + 1);
+                    replace_all(modified, params[i], pos);
+                }
+
+                /* Check nested call */
+                char temp2[100];
+                strcpy(temp2, modified);
+                char *tok = strtok(temp2, " ,");
+
+                int nested = -1;
+
+                for (int k = 0; k < mntc - 1; k++) {
+                    if (tok && strcmp(tok, mnt[k].name) == 0) {
+                        nested = k;
+                        break;
+                    }
+                }
+
+                if (nested != -1) {
+
+                    char args[MAX_PARAM][20];
+                    int count = 0;
+
+                    while ((tok = strtok(NULL, " ,")) != NULL)
+                        strcpy(args[count++], tok);
+
+                    expand_nested(nested, args);
+                }
+                else {
+                    strcpy(MDT[mdtc++], modified);
+                }
+            }
+        }
+        else {
+            strcpy(IC[icc++], line);
+        }
+    }
+}
+
+/* ---------------- PASS 2 ---------------- */
+
+void pass2() {
+
+    printf("\nExpanded Code:\n");
+
+    for (int i = 0; i < icc; i++) {
+
+        char temp[100];
+        strcpy(temp, IC[i]);
+
+        char *token = strtok(temp, " ,");
+
+        int found = -1;
+
+        for (int j = 0; j < mntc; j++) {
+            if (token && strcmp(token, mnt[j].name) == 0) {
+                found = j;
+                break;
+            }
+        }
+
+        if (found != -1) {
+
+            char actual[MAX_PARAM][20];
+            int ac = 0;
+
+            while ((token = strtok(NULL, " ,")) != NULL)
+                strcpy(actual[ac++], token);
+
+            int index = mnt[found].mdt_index;
+
+            while (strcmp(MDT[index], "MEND") != 0) {
+
+                char line[100];
+                strcpy(line, MDT[index]);
+
+                for (int k = 0; k < ac; k++) {
+                    char pos[5];
+                    sprintf(pos, "#%d", k + 1);
+                    replace_all(line, pos, actual[k]);
+                }
+
+                printf("%s\n", line);
+                index++;
+            }
+        }
+        else {
+            printf("%s\n", IC[i]);
+        }
+    }
+}
+
+/* ---------------- MAIN ---------------- */
+
+int main() {
+
+    FILE *fp = fopen("as2.txt", "r");
+
+    if (!fp) {
+        printf("File not found!\n");
+        return 1;
+    }
+
+    pass1(fp);
+    fclose(fp);
+
+    printf("Intermediate Code:\n");
+    for (int i = 0; i < icc; i++)
+        printf("%s\n", IC[i]);
+
+    printf("\nMNT Table:\n");
+    printf("Index  Name   MDT_Index  Param_Count\n");
+
+    for (int i = 0; i < mntc; i++)
+        printf("%d      %s     %d          %d\n",
+               i + 1,
+               mnt[i].name,
+               mnt[i].mdt_index + 1,
+               mnt[i].param_count);
+
+    printf("\nMDT Table:\n");
+
+    for (int i = 0; i < mdtc; i++)
+        printf("%d   %s\n", i + 1, MDT[i]);
+
+    pass2();
+
+    return 0;
+}
+
+
+bhumika@DESKTOP-PRT23S9:~/assembler$ gcc as2.c -o as2
+bhumika@DESKTOP-PRT23S9:~/assembler$ ./as2
+Intermediate Code:
+LOAD A
+STORE B
+ABC
+ADD5 D1, D2, D3
+END
+
+MNT Table:
+Index  Name   MDT_Index  Param_Count
+1      ABC     1          0
+2      ADD1     4          1
+3      ADD5     7          3
+
+MDT Table:
+1   LOAD p
+2   SUB q
+3   MEND
+4   LOAD X
+5   STORE #1
+6   MEND
+7   STORE #2
+8   LOAD X
+9   STORE 5
+10   LOAD X
+11   STORE 10
+12   LOAD #1
+13   LOAD #3
+14   MEND
+
+Expanded Code:
+LOAD A
+STORE B
+LOAD p
+SUB q
+STORE D2
+LOAD X
+STORE 5
+LOAD X
+STORE 10
+LOAD D1
+LOAD D3
+END

@@ -1,0 +1,227 @@
+------------------------------cat english_no_sym.l----------------------------------------
+
+%{
+#include <stdio.h>
+%}
+
+%%
+
+"the"|"a"|"an"          { printf("%s : Article\n", yytext); }
+
+"cat"|"dog"|"boy"|"girl" { printf("%s : Noun\n", yytext); }
+
+"runs"|"eats"|"jumps"   { printf("%s : Verb\n", yytext); }
+
+"big"|"small"|"fast"    { printf("%s : Adjective\n", yytext); }
+
+"on"|"in"|"under"       { printf("%s : Preposition\n", yytext); }
+
+[ \t\n]+                ;
+
+.                       { printf("%s : Unknown\n", yytext); }
+
+%%
+
+int main() {
+    printf("Enter sentence:\n");
+    yylex();
+    return 0;
+}
+
+run steps
+flex english_no_sym.l
+gcc lex.yy.c -o output1 -lfl
+./output1
+
+Enter sentence:
+a boy runs fast
+a : Article
+boy : Noun
+runs : Verb
+fast : Adjective
+bhumika@DESKTOP-PRT23S9:~/assembler$
+
+----------------------------cat english_with_sym.l----------------------------------------
+
+
+%{
+#include <stdio.h>
+#include <string.h>
+
+char symbol_table[100][50];
+int count = 0;
+
+void add_symbol(char *token) {
+    strcpy(symbol_table[count++], token);
+}
+%}
+
+%%
+
+"the"|"a"|"an" {
+    printf("%s : Article\n", yytext);
+    add_symbol(yytext);
+}
+
+"cat"|"dog"|"boy"|"girl" {
+    printf("%s : Noun\n", yytext);
+    add_symbol(yytext);
+}
+
+"runs"|"eats"|"jumps" {
+    printf("%s : Verb\n", yytext);
+    add_symbol(yytext);
+}
+
+"big"|"small"|"fast" {
+    printf("%s : Adjective\n", yytext);
+    add_symbol(yytext);
+}
+
+"on"|"in"|"under" {
+    printf("%s : Preposition\n", yytext);
+    add_symbol(yytext);
+}
+
+[ \t\n]+ ;
+
+. { printf("%s : Unknown\n", yytext); }
+
+%%
+
+int main() {
+    printf("Enter sentence:\n");
+    yylex();
+
+    printf("\nSymbol Table:\n");
+    for(int i=0;i<count;i++)
+        printf("%s\n", symbol_table[i]);
+
+    return 0;
+}
+
+bhumika@DESKTOP-PRT23S9:~/assembler$ flex english_with_sym.l
+bhumika@DESKTOP-PRT23S9:~/assembler$ gcc lex.yy.c -o output1 -lfl
+bhumika@DESKTOP-PRT23S9:~/assembler$ ./output1
+Enter sentence:
+a boy runs fast
+a : Article
+boy : Noun
+runs : Verb
+fast : Adjective
+
+Symbol Table:
+a
+boy
+runs
+fast
+bhumika@DESKTOP-PRT23S9:~/assembler$
+
+-------------------------------cat c_no_sym.l-----------------------------------
+
+%{
+#include <stdio.h>
+%}
+
+%%
+int|float|char|if|else|while|return    { printf("%s : Keyword\n", yytext); }
+[a-zA-Z][a-zA-Z0-9]*                  { printf("%s : Identifier\n", yytext); }
+[0-9]+                                { printf("%s : Number\n", yytext); }
+"=="|"+"|"-"|"*"|"/"|"="|"<"|">"      { printf("%s : Operator\n", yytext); }
+";"|","|"("|")"|"{"|"}"               { printf("%s : Special Symbol\n", yytext); }
+[ \t\n]+                              ;
+.                                     { printf("%s : Unknown\n", yytext); }
+%%
+
+int main()
+{
+    yylex();
+    return 0;
+}
+
+int yywrap()
+{
+    return 1;
+}
+
+
+bhumika@DESKTOP-PRT23S9:~/assembler$ flex c_no_sym.l
+bhumika@DESKTOP-PRT23S9:~/assembler$ gcc lex.yy.c -o output1 -lfl
+^[[Abhumika@DESKTOP-PRT23S9:~/assembler$ ./output1
+float b=5;
+float : Keyword
+b : Identifier
+= : Operator
+5 : Number
+; : Special Symbol
+bhumika@DESKTOP-PRT23S9:~/assembler$
+
+----------------------------------cat c_with_sym.l--------------------------------------
+
+%{
+#include <stdio.h>
+#include <string.h>
+
+char symtab[100][50];
+int scount = 0;
+
+void add_symbol(char *token)
+{
+    for(int i=0;i<scount;i++)
+    {
+        if(strcmp(symtab[i], token)==0)
+            return;
+    }
+    strcpy(symtab[scount], token);
+    scount++;
+}
+%}
+
+%%
+int|float|char|if|else|while|return { printf("%s : Keyword\n", yytext); }
+
+[a-zA-Z][a-zA-Z0-9]* { printf("%s : Identifier\n", yytext); add_symbol(yytext); }
+
+[0-9]+ { printf("%s : Number\n", yytext); }
+
+==|<=|>=|!=|\+|\-|\*|\/|=|<|> { printf("%s : Operator\n", yytext); }
+
+;|,|\(|\)|\{|\} { printf("%s : Special Symbol\n", yytext); }
+
+[ \t\n]+ ;
+
+. { printf("%s : Unknown\n", yytext); }
+
+%%
+
+int main()
+{
+    printf("Enter C code (Ctrl+D to stop):\n");
+    yylex();
+
+    printf("\nSymbol Table (Identifiers):\n");
+    for(int i=0;i<scount;i++)
+        printf("%d. %s\n", i+1, symtab[i]);
+
+    return 0;
+}
+
+int yywrap()
+{
+    return 1;
+}
+
+bhumika@DESKTOP-PRT23S9:~/assembler$ flex c_with_sym.l
+bhumika@DESKTOP-PRT23S9:~/assembler$ gcc lex.yy.c -o output1 -lfl
+bhumika@DESKTOP-PRT23S9:~/assembler$ ./output1
+Enter C code (Ctrl+D to stop):
+float b=9;
+float : Keyword
+b : Identifier
+= : Operator
+9 : Number
+; : Special Symbol
+
+Symbol Table (Identifiers):
+1. b
+bhumika@DESKTOP-PRT23S9:~/assembler$

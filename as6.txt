@@ -1,0 +1,180 @@
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+#include <ctype.h>
+
+#define MAX 100
+
+struct TAC {
+    char res[10], op1[10], op[5], op2[10];
+};
+
+struct TAC code[MAX];
+int n;
+
+// Check if string is number
+int isNumber(char *s) {
+    for(int i = 0; s[i]; i++)
+        if(!isdigit(s[i])) return 0;
+    return 1;
+}
+
+// Optimization (handles = properly)
+void optimize(struct TAC *t) {
+
+    // If already assignment, do nothing
+    if(strcmp(t->op, "=") == 0) return;
+
+    // +0
+    if(strcmp(t->op, "+") == 0 && strcmp(t->op2, "0") == 0) {
+        strcpy(t->op, "=");
+        strcpy(t->op2, "");
+    }
+
+    // 0+
+    else if(strcmp(t->op, "+") == 0 && strcmp(t->op1, "0") == 0) {
+        strcpy(t->op, "=");
+        strcpy(t->op1, t->op2);
+        strcpy(t->op2, "");
+    }
+
+    // *1
+    else if(strcmp(t->op, "*") == 0 && strcmp(t->op2, "1") == 0) {
+        strcpy(t->op, "=");
+        strcpy(t->op2, "");
+    }
+
+    // 1*
+    else if(strcmp(t->op, "*") == 0 && strcmp(t->op1, "1") == 0) {
+        strcpy(t->op, "=");
+        strcpy(t->op1, t->op2);
+        strcpy(t->op2, "");
+    }
+
+    // *0
+    else if(strcmp(t->op, "*") == 0 &&
+           (strcmp(t->op1, "0") == 0 || strcmp(t->op2, "0") == 0)) {
+        strcpy(t->op, "=");
+        strcpy(t->op1, "0");
+        strcpy(t->op2, "");
+    }
+
+    // Constant folding
+    else if(isNumber(t->op1) && isNumber(t->op2)) {
+        int a = atoi(t->op1);
+        int b = atoi(t->op2);
+        int res;
+
+        if(strcmp(t->op, "+") == 0) res = a + b;
+        else if(strcmp(t->op, "-") == 0) res = a - b;
+        else if(strcmp(t->op, "*") == 0) res = a * b;
+        else if(strcmp(t->op, "/") == 0 && b != 0) res = a / b;
+        else return;
+
+        sprintf(t->op1, "%d", res);
+        strcpy(t->op, "=");
+        strcpy(t->op2, "");
+    }
+}
+
+// Common Subexpression
+void commonSubexpression() {
+    for(int i = 0; i < n; i++) {
+        for(int j = i + 1; j < n; j++) {
+            if(strcmp(code[i].op, code[j].op) == 0 &&
+               strcmp(code[i].op1, code[j].op1) == 0 &&
+               strcmp(code[i].op2, code[j].op2) == 0 &&
+               strcmp(code[i].op, "=") != 0) {
+
+                strcpy(code[j].op, "=");
+                strcpy(code[j].op1, code[i].res);
+                strcpy(code[j].op2, "");
+            }
+        }
+    }
+}
+
+// Copy Propagation
+void copyPropagation() {
+    for(int i = 0; i < n; i++) {
+        if(strcmp(code[i].op, "=") == 0) {
+            for(int j = i + 1; j < n; j++) {
+
+                if(strcmp(code[j].op1, code[i].res) == 0)
+                    strcpy(code[j].op1, code[i].op1);
+
+                if(strcmp(code[j].op2, code[i].res) == 0)
+                    strcpy(code[j].op2, code[i].op1);
+            }
+        }
+    }
+}
+
+// Print Code (fixed)
+void printCode() {
+    printf("\nOptimized Code:\n");
+    for(int i = 0; i < n; i++) {
+
+        // Avoid printing useless statements like t1 = t1
+        if(strcmp(code[i].res, code[i].op1) == 0 && strlen(code[i].op2) == 0)
+            continue;
+
+        if(strlen(code[i].op2) == 0)
+            printf("%s = %s\n", code[i].res, code[i].op1);
+        else
+            printf("%s = %s %s %s\n", code[i].res, code[i].op1, code[i].op, code[i].op2);
+    }
+}
+
+int main() {
+
+    printf("Enter number of statements: ");
+    scanf("%d", &n);
+
+    printf("Enter TAC (format: t1 = a + b OR t2 = t1):\n");
+
+    for(int i = 0; i < n; i++) {
+
+        char temp[50];
+        scanf(" %[^\n]", temp);
+
+        // Try parsing 4 tokens
+        if(sscanf(temp, "%s = %s %s %s",
+                  code[i].res, code[i].op1, code[i].op, code[i].op2) == 4) {
+            continue;
+        }
+        // Else it's assignment: t2 = t1
+        else {
+            sscanf(temp, "%s = %s", code[i].res, code[i].op1);
+            strcpy(code[i].op, "=");
+            strcpy(code[i].op2, "");
+        }
+    }
+
+    // Apply optimizations
+    for(int i = 0; i < n; i++)
+        optimize(&code[i]);
+
+    commonSubexpression();
+    copyPropagation();
+
+    printCode();
+
+    return 0;
+}
+
+gcc as6.c -o as6
+
+bhumika@DESKTOP-PRT23S9:~/assembler$ ./as6
+Enter number of statements: 4
+Enter TAC (format: t1 = a + b OR t2 = t1):
+t1 = a * 1
+t2 = b + 0
+t3 = a + b
+t4 = a + b
+
+Optimized Code:
+t1 = a
+t2 = b
+t3 = a + b
+t4 = t3
